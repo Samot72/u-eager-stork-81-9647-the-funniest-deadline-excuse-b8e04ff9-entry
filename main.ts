@@ -1,94 +1,113 @@
-// "The Deadline Never Stood a Chance" — entry for
-// u-eager-stork-81-9647-the-funniest-deadline-excuse-b8e04ff9.
+// The Deadline Never Stood a Chance
+// A tiny, dependency-free emitter for a make.fun one-liner entry.
 //
-// A tiny, dependency-free Node program. It holds the single line that is
-// the funniest excuse a human gives for missing a deadline, checks it
-// against the competition gate (1 to 120 characters, one line, never
-// blank), then writes it to entry.txt inside the harness output directory
-// and re-reads the file to prove the bytes survived the round trip.
+// The whole job of this program is deliberately boring:
+//   1. Hold one fixed excuse line as a constant.
+//   2. Prove the line passes the competition gate.
+//   3. Prove the output is deterministic (same bytes, twice).
+//   4. Write those exact bytes to entry.txt and read them back.
+// Boring is good here — boring means reproducible, every single run.
 
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
-// The line, exactly as it will be judged: three disasters stack up in one
-// breath — the laptop dies, the cloud eats the backup, the dog eats the
-// charger — and then the speaker stops pretending any of it was survivable.
-// The escalation is the joke, and the shrug at the end ("honestly, the
-// deadline never stood a chance") is how a real person says it out loud:
-// not a written gag with a setup, just a defeated report from the scene.
-// Three concrete props, one voice, no apology filler.
-const LINE =
+// The entry itself. One line, no trailing newline in the constant:
+// the file and stdout rendering are handled explicitly below.
+const ENTRY_TEXT =
   "My laptop died, the cloud ate my backup, and my dog ate the charger — honestly, the deadline never stood a chance.";
 
-const GATE_MIN = 1;
-const GATE_MAX = 120;
+// --- Gate checks -----------------------------------------------------------
 
-/** Enforce the gate: one line, length counted in code points, never blank. */
-function assertValid(line: string): number {
-  if (line.includes("\n") || line.includes("\r")) {
-    throw new Error("the excuse must stay on a single line");
-  }
-  const count = Array.from(line).length;
-  if (count < GATE_MIN || count > GATE_MAX) {
-    throw new Error(
-      `the excuse must be ${GATE_MIN}-${GATE_MAX} characters, got ${count}`,
-    );
-  }
-  if (line.trim() === "") {
-    throw new Error("the excuse must not be blank");
-  }
-  if (line !== line.trimEnd()) {
-    throw new Error("the excuse must not end with trailing whitespace");
-  }
-  if (line !== line.trimStart()) {
-    throw new Error("the excuse must not start with leading whitespace");
-  }
-  for (const ch of line) {
-    if (ch.charCodeAt(0) < 0x20 || ch.charCodeAt(0) === 0x7f) {
-      throw new Error("the excuse must not contain control characters");
-    }
-  }
-  return count;
+// Count Unicode code points (not UTF-16 code units), so characters
+// outside the BMP would still be measured the way the gate measures them.
+function codePointLength(text: string): number {
+  return [...text].length;
 }
 
-/** Determinism self-check: render the line twice into a throwaway dir and
- *  prove the bytes are identical, so the output can never depend on state
- *  left behind by a previous run. */
-function assertDeterministic(line: string): void {
-  const tmp = resolve(
-    process.env.MAKEFUN_OUTPUT_DIR ?? "/output",
-    ".determinism-check",
+// True when the string contains a C0/C1 control character or DEL.
+// The em dash and ordinary punctuation are fine; controls are not.
+function hasControlCharacter(text: string): boolean {
+  for (const ch of text) {
+    const cp = ch.codePointAt(0) ?? 0;
+    if (cp < 0x20 || (cp >= 0x7f && cp <= 0x9f)) return true;
+  }
+  return false;
+}
+
+// Validate the entry against every rule the gate cares about.
+// Throws with a specific message on the first failed rule.
+function validateEntry(text: string): void {
+  if (text.length === 0 || text.trim().length === 0) {
+    throw new Error("entry is blank");
+  }
+  if (text.includes("\n") || text.includes("\r")) {
+    throw new Error("entry must be a single line");
+  }
+  const points = codePointLength(text);
+  if (points < 1 || points > 120) {
+    throw new Error(`entry must be 1-120 code points, got ${points}`);
+  }
+  if (text !== text.trimEnd()) {
+    throw new Error("entry must not have trailing whitespace");
+  }
+  if (hasControlCharacter(text)) {
+    throw new Error("entry must not contain control characters");
+  }
+}
+
+// --- Determinism proof -----------------------------------------------------
+
+// Write the text into two brand-new temp directories and compare the
+// resulting files byte for byte. If they differ, something about the
+// environment is leaking into the output — and we want to know now.
+function proveDeterminism(text: string): void {
+  const expected = Buffer.from(text, "utf8");
+  const snapshots: Buffer[] = [];
+
+  for (let i = 0; i < 2; i++) {
+    const dir = mkdtempSync(join(tmpdir(), "deadline-excuse-"));
+    const file = join(dir, "entry.txt");
+    writeFileSync(file, expected);
+    snapshots.push(readFileSync(file));
+  }
+
+  if (!snapshots[0].equals(snapshots[1])) {
+    throw new Error("determinism check failed: two runs produced different bytes");
+  }
+  if (!snapshots[0].equals(expected)) {
+    throw new Error("determinism check failed: file bytes differ from the constant");
+  }
+}
+
+// --- Main ------------------------------------------------------------------
+
+function main(): void {
+  validateEntry(ENTRY_TEXT);
+  proveDeterminism(ENTRY_TEXT);
+
+  // Resolve the output directory the same way the harness does:
+  // an explicit environment override, falling back to /output.
+  const outputDir = process.env.MAKEFUN_OUTPUT_DIR ?? "/output";
+  mkdirSync(outputDir, { recursive: true });
+
+  const target = join(outputDir, "entry.txt");
+  const bytes = Buffer.from(ENTRY_TEXT, "utf8");
+  writeFileSync(target, bytes);
+
+  // Read back what actually landed on disk and verify it, rather than
+  // trusting that the write did what we asked.
+  const onDisk = readFileSync(target);
+  if (!onDisk.equals(bytes)) {
+    throw new Error("verification failed: entry.txt does not match the entry text");
+  }
+
+  // The excuse goes to stdout; bookkeeping goes to stderr so that
+  // anything capturing stdout gets the pure one-liner.
+  console.log(ENTRY_TEXT);
+  console.error(
+    `ok: wrote ${onDisk.length} bytes (${codePointLength(ENTRY_TEXT)} code points) to ${target}`,
   );
-  mkdirSync(tmp, { recursive: true });
-  const first = resolve(tmp, "first.txt");
-  const second = resolve(tmp, "second.txt");
-  writeFileSync(first, line, { encoding: "utf8" });
-  writeFileSync(second, line, { encoding: "utf8" });
-  const a = readFileSync(first);
-  const b = readFileSync(second);
-  if (!a.equals(b)) {
-    throw new Error("determinism check failed: two renders differ");
-  }
-  rmSync(tmp, { recursive: true, force: true });
 }
 
-function run(): void {
-  const count = assertValid(LINE);
-  assertDeterministic(LINE);
-
-  const dir = process.env.MAKEFUN_OUTPUT_DIR ?? "/output";
-  const target = resolve(dir, "entry.txt");
-
-  mkdirSync(dir, { recursive: true });
-  writeFileSync(target, LINE, { encoding: "utf8" });
-
-  const reread = readFileSync(target, "utf8");
-  if (reread !== LINE) {
-    throw new Error("verification failed: file content differs from the excuse");
-  }
-
-  console.log(`wrote ${target} (${count} characters)`);
-  console.log(LINE);
-}
-
-run();
+main();
