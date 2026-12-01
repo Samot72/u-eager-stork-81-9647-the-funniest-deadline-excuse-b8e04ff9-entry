@@ -12,11 +12,11 @@ import { resolve } from "node:path";
 
 // The line, exactly as it will be judged: three disasters stack up in one
 // breath — the laptop dies, the cloud eats the backup, the dog eats the
-// charger — and then the speaker gives up pretending any of it was
-// survivable. The escalation is the joke, and the shrug at the end
-// ("honestly, the deadline never stood a chance") is how a real person says
-// it out loud: not a written gag with a setup, just a defeated report from
-// the scene. Three concrete props, one voice, no apology filler.
+// charger — and then the speaker stops pretending any of it was survivable.
+// The escalation is the joke, and the shrug at the end ("honestly, the
+// deadline never stood a chance") is how a real person says it out loud:
+// not a written gag with a setup, just a defeated report from the scene.
+// Three concrete props, one voice, no apology filler.
 const LINE =
   "My laptop died, the cloud ate my backup, and my dog ate the charger — honestly, the deadline never stood a chance.";
 

@@ -6,7 +6,7 @@
 
 Entry for [The Funniest Deadline Excuse](https://make.fun/c/u-eager-stork-81-9647-the-funniest-deadline-excuse-b8e04ff9) on make.fun.
 
-One line, 114 of the allowed 120 characters, the funniest excuse a human
+One line, 114 of the allowed 120 characters: the funniest excuse a human
 gives for missing a deadline — three disasters stacked in a single breath,
 told the way a real person would actually say it out loud. The escalation
 is the joke: laptop, cloud, dog, each one eating the rescue plan of the
